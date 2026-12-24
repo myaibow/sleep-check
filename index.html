@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>睡眠呼吸チェック記録</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            lavender: {
+              400: '#b39ddb',
+              500: '#9575cd',
+              600: '#7e57c2',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col font-sans">
+
+  <!-- ヘッダー -->
+  <header class="px-4 py-3 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+    <div class="flex items-center gap-2">
+      <span class="w-2.5 h-2.5 rounded-full bg-lavender-400"></span>
+      <h1 class="font-bold text-base">呼吸チェック記録</h1>
+      <span id="intervalBadge" class="text-xs px-2 py-0.5 rounded-full bg-lavender-500/20 text-lavender-600 dark:text-lavender-400 font-medium">5分おき</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-medium">自動保存</span>
+      <button id="themeToggle" class="p-1.5 rounded-full bg-slate-200 dark:bg-slate-800 text-sm" aria-label="テーマ切替">☀️</button>
+    </div>
+  </header>
+
+  <!-- メインエリア -->
+  <main class="flex-1 p-3 space-y-3 overflow-y-auto pb-64">
+    <!-- 出力プレビュー -->
+    <section class="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200 dark:border-slate-800 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-600 dark:text-slate-300">出力プレビュー（公式形式）</span>
+        <div class="flex items-center gap-2">
+          <span id="countBadge" class="text-xs px-2 py-0.5 rounded-full bg-lavender-500/20 text-lavender-600 dark:text-lavender-400 font-bold">0件</span>
+          <button id="undoBtn" class="text-xs px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">1件戻す</button>
+          <button id="clearAllBtn" class="text-xs px-2 py-0.5 rounded bg-red-500/15 text-red-600 dark:text-red-400">全消去</button>
+        </div>
+      </div>
+      <div id="previewBox" class="w-full min-h-[96px] p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm whitespace-pre-wrap font-mono leading-relaxed"></div>
+      <button id="copyBtn" class="w-full py-2.5 rounded-lg bg-lavender-500 hover:bg-lavender-600 active:scale-[0.99] text-white font-bold text-sm transition">
+        コピー
+      </button>
+    </section>
+
+    <!-- 自由メモ -->
+    <section class="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200 dark:border-slate-800 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-600 dark:text-slate-300">自由メモ</span>
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+            <input type="checkbox" id="includeMemo" class="accent-lavender-500 w-4 h-4">
+            コピーに含める
+          </label>
+          <button id="clearMemoBtn" class="text-xs px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800">クリア</button>
+        </div>
+      </div>
+      <textarea id="freeMemo" rows="2" placeholder="自由にメモ（子どもの様子、気づいたこと、室温など）" class="w-full p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm outline-none focus:border-lavender-500"></textarea>
+    </section>
+  </main>
+
+  <!-- 下部操作パネル -->
+  <footer class="fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 p-3 space-y-2.5 shadow-lg">
+    <!-- 5分/10分切替 -->
+    <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-lg">
+      <button id="btn5m" class="py-1.5 rounded-md text-xs font-bold transition">5分おき</button>
+      <button id="btn10m" class="py-1.5 rounded-md text-xs font-bold transition">10分おき</button>
+    </div>
+
+    <!-- 時刻操作 -->
+    <div class="flex items-center justify-between gap-2">
+      <button id="minusBtn" class="w-20 py-2.5 rounded-lg bg-slate-200 dark:bg-slate-800 font-bold text-sm active:scale-95">-5分</button>
+      <button id="nowBtn" class="flex-1 flex flex-col items-center justify-center py-1 rounded-lg active:bg-slate-100 dark:active:bg-slate-800">
+        <span id="timeDisplay" class="text-2xl font-bold tracking-wider font-mono">--:--</span>
+        <span class="text-[10px] text-lavender-600 dark:text-lavender-400 font-medium">タップで現在時刻(5分単位)</span>
+      </button>
+      <button id="plusBtn" class="w-20 py-2.5 rounded-lg bg-slate-200 dark:bg-slate-800 font-bold text-sm active:scale-95">+5分</button>
+    </div>
+
+    <!-- 一言メモ -->
+    <input type="text" id="shortMemo" placeholder="一言メモ（任意・例：咳あり）" class="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm outline-none focus:border-lavender-500">
+
+    <!-- 姿勢ボタン -->
+    <div class="grid grid-cols-3 gap-2">
+      <button data-pos="←" class="pos-btn py-3 rounded-xl bg-slate-200 dark:bg-slate-800 font-bold flex flex-col items-center active:scale-95">
+        <span class="text-lg">←</span>
+        <span class="text-xs">左向き</span>
+      </button>
+      <button data-pos="↑" class="pos-btn py-3 rounded-xl bg-lavender-500 text-white font-bold flex flex-col items-center active:scale-95">
+        <span class="text-lg">↑</span>
+        <span class="text-xs">仰向け</span>
+      </button>
+      <button data-pos="→" class="pos-btn py-3 rounded-xl bg-slate-200 dark:bg-slate-800 font-bold flex flex-col items-center active:scale-95">
+        <span class="text-lg">→</span>
+        <span class="text-xs">右向き</span>
+      </button>
+    </div>
+
+    <!-- うつ伏せ・起床 -->
+    <div class="grid grid-cols-2 gap-2">
+      <button data-pos="↓" class="pos-btn py-2.5 rounded-xl bg-amber-900/80 text-amber-100 font-bold text-sm active:scale-95">↓ うつ伏せ</button>
+      <button data-pos="起床" class="pos-btn py-2.5 rounded-xl bg-teal-900/80 text-teal-100 font-bold text-sm active:scale-95">起床</button>
+    </div>
+  </footer>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="fixed top-14 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-xs px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity z-50"></div>
+
+  <script>
+    const STORAGE_KEY = 'kidsline_sleep_check_v1';
+
+    let state = {
+      interval: 5,
+      records: [],
+      freeMemo: '',
+      includeMemo: true,
+      theme: 'dark',
+      currentMinutes: null
+    };
+
+    function getRoundedNowMinutes() {
+      const now = new Date();
+      const total = now.getHours() * 60 + now.getMinutes();
+      return Math.round(total / 5) * 5;
+    }
+
+    function formatMinutes(total) {
+      let m = ((total % 1440) + 1440) % 1440;
+      const hh = String(Math.floor(m / 60)).padStart(2, '0');
+      const mm = String(m % 60).padStart(2, '0');
+      return `${hh}:${mm}`;
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          state = { ...state, ...parsed };
+        }
+      } catch (e) {
+        console.error(e);
+      }
+      if (state.currentMinutes === null || isNaN(state.currentMinutes)) {
+        state.currentMinutes = getRoundedNowMinutes();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('保存に失敗しました');
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => toast.classList.add('opacity-0'), 1800);
+    }
+
+    function buildOutputText() {
+      let lines = ['(↑仰向け、→←横向き、↓うつ伏せ)'];
+      state.records.forEach(r => {
+        const note = r.note ? ` ${r.note}` : '';
+        lines.push(`${r.time} ${r.pos}${note}`);
+      });
+      if (state.includeMemo && state.freeMemo.trim()) {
+        lines.push('');
+        lines.push(state.freeMemo.trim());
+      }
+      return lines.join('\n');
+    }
+
+    function render() {
+      // テーマ
+      if (state.theme === 'dark') {
+        document.documentElement.classList.add('dark');
+        document.getElementById('themeToggle').textContent = '☀️';
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.getElementById('themeToggle').textContent = '🌙';
+      }
+
+      // 間隔ボタン
+      const is5 = state.interval === 5;
+      document.getElementById('intervalBadge').textContent = `${state.interval}分おき`;
+      document.getElementById('minusBtn').textContent = `-${state.interval}分`;
+      document.getElementById('plusBtn').textContent = `+${state.interval}分`;
+
+      const activeClass = 'bg-lavender-500 text-white shadow-sm';
+      const inactiveClass = 'text-slate-600 dark:text-slate-400';
+      document.getElementById('btn5m').className = `py-1.5 rounded-md text-xs font-bold transition ${is5 ? activeClass : inactiveClass}`;
+      document.getElementById('btn10m').className = `py-1.5 rounded-md text-xs font-bold transition ${!is5 ? activeClass : inactiveClass}`;
+
+      // 時刻
+      document.getElementById('timeDisplay').textContent = formatMinutes(state.currentMinutes);
+
+      // 出力プレビュー
+      document.getElementById('countBadge').textContent = `${state.records.length}件`;
+      document.getElementById('previewBox').textContent = buildOutputText();
+
+      // 自由メモ
+      const memoEl = document.getElementById('freeMemo');
+      if (memoEl.value !== state.freeMemo) memoEl.value = state.freeMemo;
+      document.getElementById('includeMemo').checked = state.includeMemo;
+    }
+
+    // イベント設定
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      render();
+    });
+
+    document.getElementById('btn5m').addEventListener('click', () => {
+      state.interval = 5;
+      saveState();
+      render();
+    });
+
+    document.getElementById('btn10m').addEventListener('click', () => {
+      state.interval = 10;
+      saveState();
+      render();
+    });
+
+    document.getElementById('minusBtn').addEventListener('click', () => {
+      state.currentMinutes -= state.interval;
+      saveState();
+      render();
+    });
+
+    document.getElementById('plusBtn').addEventListener('click', () => {
+      state.currentMinutes += state.interval;
+      saveState();
+      render();
+    });
+
+    document.getElementById('nowBtn').addEventListener('click', () => {
+      state.currentMinutes = getRoundedNowMinutes();
+      saveState();
+      render();
+      showToast('現在時刻に合わせました');
+    });
+
+    document.querySelectorAll('.pos-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pos = btn.dataset.pos;
+        const noteEl = document.getElementById('shortMemo');
+        const note = noteEl.value.trim();
+        state.records.push({
+          time: formatMinutes(state.currentMinutes),
+          pos,
+          note
+        });
+        noteEl.value = '';
+        if (pos !== '起床') {
+          state.currentMinutes += state.interval;
+        }
+        saveState();
+        render();
+        showToast(`${pos} を記録しました`);
+      });
+    });
+
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      if (state.records.length === 0) return;
+      state.records.pop();
+      saveState();
+      render();
+      showToast('1件戻しました');
+    });
+
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      if (state.records.length === 0) return;
+      if (confirm('記録をすべて消去しますか？')) {
+        state.records = [];
+        state.currentMinutes = getRoundedNowMinutes();
+        saveState();
+        render();
+        showToast('すべて消去しました');
+      }
+    });
+
+    document.getElementById('freeMemo').addEventListener('input', (e) => {
+      state.freeMemo = e.target.value;
+      saveState();
+      document.getElementById('previewBox').textContent = buildOutputText();
+    });
+
+    document.getElementById('includeMemo').addEventListener('change', (e) => {
+      state.includeMemo = e.target.checked;
+      saveState();
+      document.getElementById('previewBox').textContent = buildOutputText();
+    });
+
+    document.getElementById('clearMemoBtn').addEventListener('click', () => {
+      state.freeMemo = '';
+      saveState();
+      render();
+    });
+
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      const text = buildOutputText();
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('コピーしました');
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('コピーしました');
+      }
+    });
+
+    // 初期化
+    loadState();
+    render();
+  </script>
+</body>
+</html>
